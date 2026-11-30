@@ -59,15 +59,13 @@ cmake --build build-arm
 
 ## 从 Releases 下载
 
-| Artifact | 目标设备 |
+| 资产 | 目标设备 |
 |---|---|
-| `wac-aku-armv7` | aku（sun5i / ARMv7，fbdev 128×160 转 90°） |
-| `wac-rns-mips` | rns 音箱（mipsel / MIPS，fbdev **480×320 横屏不旋转**） |
-| `wac-gofu-armv7` | 作业帮辅导机（SL8541E / ARMv7，**DRM 1280×480**，扫描缓冲 600×1280） |
+| `wac-armv7-aku` | aku（sun5i / ARMv7，fbdev 128×160 转 90°） |
+| `wac-mips-rns` | rns 音箱（mipsel / MIPS，fbdev **480×320 横屏不旋转**） |
+| `wac-armv7-zyb` | 作业帮辅导机（SL8541E / ARMv7，**DRM 1280×480**，扫描缓冲 600×1280） |
 
-两个都是**静态链接**的单个可执行文件（CI 里有 `readelf` 断言，出现 `INTERP` 段就判失败），
-下载下来解压直接就是 `wac`，不用装任何运行库。Release 包链接时带 `-s`，
-调试段和符号表都丢掉了（mips 那份 8.6MB → 1.8MB）——设备的 /usr/data 只有 17MB。
+下载后 `chmod +x` 直接能跑，不用装任何运行库，推到设备上时改名成 `wac` 即可。
 
 ## 部署到设备
 
@@ -78,7 +76,7 @@ cmake --build build-arm
 | aku | `/root/workdayAlarmClock` | 根分区够大，字体跟着程序走 |
 | rns | `/usr/data/workdayAlarmClock` | 数据分区只有 17MB，**不推字体**，用系统自带的楷体 |
 
-解压对应 artifact，得到 `wac`，然后（设备已连 adb）：
+从 Releases 下的是 `wac-armv7-aku` 这种原始文件，先改名成 `wac` 然后（设备已连 adb）：
 
 ```sh
 # 1. 推可执行文件（rns 换/usr/data 前缀）

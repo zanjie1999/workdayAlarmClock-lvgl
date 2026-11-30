@@ -33,6 +33,7 @@ void cmd_prev(void);
 void cmd_stop(void);
 void cmd_vol(int delta);
 void cmd_one_key(void);
+void cmd_ai_wake(void);
 
 void cmd_play_pause(void)
 {
@@ -79,6 +80,8 @@ void cmd_vol_step(int dir)
 }
 
 void cmd_one_key(void) { wac_cmd("1key"); }
+
+void cmd_ai_wake(void) { wac_cmd("ai"); }
 
 /*
  * 关机 / 重启
