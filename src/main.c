@@ -115,11 +115,15 @@ static void selftest(lv_indev_t *touch)
     }
 
     /* 动作项：确认后应向 Go 发命令并跳回时钟页（日志里看 cmd> ip / cmd> update） */
-    st_press("SET NEXT4", ROLE_NEXT, KEY_SHORT);    /* focus=4 获取IP */
+    /* 新增的"时钟确认唤醒AI"排在 24 小时制后面：这里只路过、保持默认不勾，
+       后面的"时钟页确认键进音量条"测试仍按老规矩走 */
+    st_press("SET NEXT3b", ROLE_NEXT, KEY_SHORT);   /* focus=4 时钟确认唤醒AI */
+    WAC_LOG("AUTOTEST WAKEAI default  -> wakeai=%d (expect 0)", (int)g_set.wake_ai);
+    st_press("SET NEXT4", ROLE_NEXT, KEY_SHORT);    /* focus=5 获取IP */
     st_press("SET IP", ROLE_CONFIRM, KEY_SHORT);    /* 发 ip -> page=0 */
 
     st_press("BACK TO SET", ROLE_PREV, KEY_SHORT);  /* page=2 设置页 focus=0 */
-    for (int i = 0; i < 5; i++) st_press("SET DOWN", ROLE_NEXT, KEY_SHORT); /* focus=5 检查更新 */
+    for (int i = 0; i < 6; i++) st_press("SET DOWN", ROLE_NEXT, KEY_SHORT); /* focus=6 检查更新 */
     st_press("SET UPD", ROLE_CONFIRM, KEY_SHORT);   /* 发 update -> page=0 */
 
     /* 反向：时钟 -> 设置 -> 播放 */
@@ -220,6 +224,32 @@ static void selftest(lv_indev_t *touch)
         st_press("5K VOL LONG+", ROLE_VOL_UP, KEY_LONG);   /* 下一曲，只切一首 */
         st_press("5K VOL LONG-", ROLE_VOL_DOWN, KEY_LONG); /* 上一曲 */
     }
+
+    /* 勾"时钟确认唤醒AI"：时钟页确认键改成发 ai（日志里看 cmd> ai），
+       不再进音量条；5 键的确认长按同时从"停止"变成播放/暂停。
+       放在最后：前面那些测试都要求这一项是关着的。 */
+    g_set.wake_ai = true;
+    nav_home();
+    st_tick(4);
+    {
+        const int st0 = (int)g_state.state;
+        st_press("AI CLOCK OK", ROLE_CONFIRM, KEY_SHORT);
+        WAC_LOG("AUTOTEST AI CLOCK OK    -> edit=%d vol_on=%d state %d->%d (expect 0/0/unchanged)",
+                focus_in_edit() ? 1 : 0, page_clock_vol_mode() ? 1 : 0, st0, (int)g_state.state);
+    }
+
+    /* 点时钟区域 = 发 ai，不再跳播放页 */
+    lv_obj_send_event(page_root(WAC_PAGE_CLOCK), LV_EVENT_CLICKED, NULL);
+    st_tick(2);
+    WAC_LOG("AUTOTEST AI CLOCK TAP   -> page=%d (expect 0)", (int)page_current());
+
+    if (nav_mode() == 5) {
+        const int st0 = (int)g_state.state;
+        st_press("AI CLOCK LONG", ROLE_CONFIRM, KEY_LONG);
+        WAC_LOG("AUTOTEST AI CLOCK LONG  -> state %d->%d (expect play/pause)", st0,
+                (int)g_state.state);
+    }
+    g_set.wake_ai = false;
 }
 #endif
 

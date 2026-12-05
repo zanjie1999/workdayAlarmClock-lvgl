@@ -1,12 +1,12 @@
 name: build
 
 on:
-  push:
-    branches: [main, master]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
   pull_request:
+  # 网页上把 Release 点"发布"之后跑（草稿保存不触发）：
+  # 三个构建都过了，再把 wac 原样传成 Release 资产。
+  # 注意 release 事件只认默认分支上的 workflow，所以这个文件必须先合进 master。
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       rns_panel:
@@ -130,8 +130,8 @@ jobs:
   # ---------------------------------------------------------------- 作业帮辅导机
   # Unisoc SL8541E（armv7 / musl 静态）。DSI 扫描缓冲是 600x1280，可视区只有中间
   # 480 列，逻辑上是 1280x480 横屏 —— 所以走 drm 后端（fbdev 那条路画不进去）。
-  gofu:
-    name: gofu (armv7 / musl static / drm / 1280x480)
+  zyb:
+    name: zyb (armv7 / musl static / drm / 1280x480)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -147,21 +147,21 @@ jobs:
         run: |
           set -eux
           export WAC_ZIG="$(command -v zig)"
-          cmake -S . -B build-gofu -G Ninja \
+          cmake -S . -B build-zyb -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DWAC_BACKEND=drm \
             -DWAC_PANEL=1280x480 \
             -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-musl.cmake
 
       - name: Build
-        run: cmake --build build-gofu -j"$(nproc)"
+        run: cmake --build build-zyb -j"$(nproc)"
 
       - name: Check
         run: |
           set -eux
-          file build-gofu/wac
-          ls -l build-gofu/wac
-          if readelf -l build-gofu/wac 2>/dev/null | grep -q INTERP; then
+          file build-zyb/wac
+          ls -l build-zyb/wac
+          if readelf -l build-zyb/wac 2>/dev/null | grep -q INTERP; then
             echo "::error::wac 不是静态链接"
             exit 1
           fi
@@ -169,6 +169,42 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: wac-gofu-armv7
-          path: build-gofu/wac
+          name: wac-zyb-armv7
+          path: build-zyb/wac
           if-no-files-found: error
+
+  # ---------------------------------------------------------------- Release 资产
+  # 流程：网页上先发一个不带文件的 Release → 这里等三个构建都过了 →
+  # 把可执行文件按 wac-<架构>-<设备> 改名，原样（不压缩）传到那个 Release 上。
+  # 只在 release 事件跑；重跑安全：--clobber 会覆盖同名资产。
+  release-assets:
+    name: upload release assets
+    if: github.event_name == 'release'
+    needs: [aku, rns, zyb]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # gh release upload 要写权限；只给这个 job
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Rename
+        run: |
+          set -eux
+          mkdir -p assets
+          cp dist/wac-aku-armv7/wac assets/wac-armv7-aku
+          cp dist/wac-rns-mips/wac   assets/wac-mips-rns
+          cp dist/wac-zyb-armv7/wac  assets/wac-armv7-zyb
+          # upload-artifact 不保留可执行位，这里补回来
+          chmod +x assets/*
+          file assets/*
+          ls -l assets
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" assets/* --clobber

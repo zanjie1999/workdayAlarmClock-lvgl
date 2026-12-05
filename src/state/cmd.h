@@ -21,6 +21,10 @@ void cmd_vol_step(int dir);
 
 void cmd_one_key(void);
 
+/* 唤醒 AI：向 Go 发一行 "ai"，由 Go 侧起语音会话。
+ * 时钟页点一下屏幕 / 设置里勾了"时钟确认唤醒AI"后按确认，都走这里。 */
+void cmd_ai_wake(void);
+
 /* 关机 / 重启：直接在本进程里跑系统命令（不走 Go，Go 没有这两条命令）。
    命令扔后台执行，立即返回；返回 0 表示命令已经起来了。
    默认按 busybox 的常见布局挨个试，可用环境变量

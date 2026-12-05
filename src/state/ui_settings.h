@@ -14,6 +14,7 @@ typedef struct {
     bool show_battery; /* 顶部状态行显示电量百分比 */
     bool vol_reverse;  /* 反转调节方向：音量/亮度等所有"能用方向键调的条"都跟着翻 */
     bool hour24;       /* 时间 24 小时制；关掉=12 小时制（默认关） */
+    bool wake_ai;      /* 时钟页确认键唤醒 AI（默认关；关着时确认键=音量条 / 播放暂停） */
     int  brightness;   /* 亮度 10..100（硬件背光，没有 sysfs 时不显示这条） */
     int  vol_cache;    /* 上一次的音量：开机第一屏先拿它回显，等 Go 报真值再覆盖 */
 } ui_settings_t;

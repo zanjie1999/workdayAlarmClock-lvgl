@@ -7,9 +7,13 @@
  *   3 键：上下短=焦点 上下长=连发       确认短=确定 确认长=返回
  *   4 键：同 3 键 + BACK 短=返回上一层（时钟页=播放/暂停），BACK 长=停止播放
  *   5 键：确认/上一个/下一个/音量加/音量减（没有返回键）
- *         —— 确认长按当返回用；时钟页确认短按=播放/暂停；音量键短按调音量、
- *            长按切下一曲/上一曲
+ *         —— 确认长按当返回用；时钟页确认短按=播放/暂停、确认长按=停止
+ *            （确认键已经占了播放/暂停，返回就别再重复一遍）；
+ *            音量键短按调音量、长按切下一曲/上一曲
  *   6 键：5 键 + BACK（返回键独立，确认长按改回"一键"）
+ *
+ * 设置里勾了"时钟确认唤醒AI"后，5/6 键在时钟页的确认短按改成发 ai：
+ *   5 键的确认长按（原"停止"）改为播放/暂停
  *
  * 音量键是"绝对语义"，跟当前在哪个页面、焦点在哪都无关（响铃/绑定向导除外）：
  *   短按 = 音量 ±5（时钟页顺带把底部音量条亮一下再自动收起）
@@ -29,6 +33,7 @@
 #include "page.h"
 #include "cmd.h"
 #include "ui_alarm.h"
+#include "ui_settings.h"
 #include "bind_wizard.h"
 
 /* 循环翻页的顺序：时钟 → 播放 → 设置 → 时钟 */
@@ -70,13 +75,21 @@ static void nav_dir(int dir)
 }
 
 /* 返回上一层：在调节态里先退出调节（BACK 键在音量条上应该只是"退出来"）。
-   时钟页是根页面，没有"上一层"可回 —— 那里"返回"= 播放/暂停。 */
+   时钟页是根页面，没有"上一层"可回 —— 那里"返回"= 播放/暂停。
+   5 键模式例外：那一档的"返回"就是确认长按，而确认短按已经是播放/暂停，
+   所以时钟页的确认长按改成停止，免得两个操作打架（6 键有独立 BACK，不改）。 */
 static void nav_back_or_exit_edit(void)
 {
     if (focus_exit_edit()) return;
     if (page_current() == WAC_PAGE_CLOCK) {
-        WAC_LOG("back on clock page -> play/pause");
-        cmd_play_pause();
+        if (nav_mode() == 5) {
+            WAC_LOG("back on clock page (5 keys) -> stop");
+            cmd_stop();
+        }
+        else {
+            WAC_LOG("back on clock page -> play/pause");
+            cmd_play_pause();
+        }
         return;
     }
     nav_back();
@@ -160,11 +173,22 @@ void nav_dispatch(key_role_t role, key_kind_t kind)
         case 6:
         default:
             if (role == ROLE_CONFIRM) {
+                /* 时钟页勾了"时钟确认唤醒AI"：确认短按让给 AI。
+                   5 键没有独立返回键，原本确认长按（当返回用）= 停止；
+                   确认短按改发 ai 之后，长按接管播放/暂停。
+                   6 键有独立 BACK（长按=停止），确认长按保持一键听歌不动。 */
+                const bool clock_ai = (nav_mode() >= 5) && (page_current() == WAC_PAGE_CLOCK) &&
+                                      g_set.wake_ai;
+
                 if (kind == KEY_SHORT) {
+                    if (clock_ai) {
+                        WAC_LOG("clock confirm -> ai");
+                        cmd_ai_wake();
+                    }
                     /* 5/6 键：时钟页的确认键给播放/暂停，不再展开音量条
                        （音量有独立键，短按就调，条会自己亮一下）。
                        万一这会儿还在调节态，那一下先当"退出"。 */
-                    if (nav_mode() >= 5 && page_current() == WAC_PAGE_CLOCK) {
+                    else if (nav_mode() >= 5 && page_current() == WAC_PAGE_CLOCK) {
                         if (!focus_exit_edit()) cmd_play_pause();
                     }
                     else {
@@ -172,9 +196,10 @@ void nav_dispatch(key_role_t role, key_kind_t kind)
                     }
                 }
                 else if (kind == KEY_LONG) {
+                    if (clock_ai && nav_mode() == 5) cmd_play_pause();
                     /* 有独立返回键（4/6 键）时，确认长按让位给"一键"；
                        没有返回键（3/5 键）时长按就当返回 */
-                    if (keys_code_of(ROLE_BACK) >= 0) cmd_one_key();
+                    else if (keys_code_of(ROLE_BACK) >= 0) cmd_one_key();
                     else nav_back_or_exit_edit();
                 }
             }

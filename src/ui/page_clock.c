@@ -225,6 +225,9 @@ static void refresh_hint(void)
  * 5/6 键模式例外：那两种模式有独立的音量键（短按调音量），所以确认键改回
  * 播放/暂停（见 keymap.c），音量条改成"按音量键时闪一下" —— 不进调节态，
  * 1.5 秒后自己收（page_clock_vol_flash）。
+ *
+ * 设置里勾了"时钟确认唤醒AI"之后，确认键不再进音量调节态，改为发 ai 唤醒；
+ * 5/6 键那边由 keymap.c 分流（5 键长按改播/暂，6 键长按仍是一键听歌）。
  */
 static void vol_mode_apply(void)
 {
@@ -264,6 +267,15 @@ static void vol_edit_step(int dir)
 static void clock_activate(lv_obj_t *obj)
 {
     LV_UNUSED(obj);
+
+    /* 设置里勾了"时钟确认唤醒AI"：确认键不再展开音量条，直接唤醒 AI。
+       没勾时保持老样子（1~4 键 = 进出音量调节态）。 */
+    if (g_set.wake_ai) {
+        WAC_LOG("clock: confirm -> ai");
+        cmd_ai_wake();
+        return;
+    }
+
     focus_edit_support(vol_edit_step);
     if (!focus_enter_edit()) vol_mode_apply();
 }
@@ -354,12 +366,15 @@ static void mini_clicked(lv_event_t *e)
     page_push(WAC_PAGE_PLAYER);
 }
 
-/* 触摸：时钟页整屏可点，点一下就进播放页（迷你条自己也是可点的） */
+/* 触摸：点时钟区域唤醒 AI（Go 侧发 ai 起语音会话）。
+   进播放页改成左右滑动翻页 / 点底部迷你条 —— 迷你条是 root 的子对象，
+   它自己的点击回调会先吃掉事件，不会误发 ai。 */
 static void clock_tapped(lv_event_t *e)
 {
     LV_UNUSED(e);
     if (swipe_blocks_click()) return;
-    page_push(WAC_PAGE_PLAYER);
+    WAC_LOG("clock: tap -> ai");
+    cmd_ai_wake();
 }
 
 /* 底部音量条的触摸：拖动过程中只改本地值，松手才发命令
@@ -382,7 +397,7 @@ static void vol_event_cb(lv_event_t *e)
 static void on_show(void)
 {
     focus_use(&s_focus);
-    /* 确认键：不是"点迷你条"，而是进音量调节模式 */
+    /* 确认键：不是"点迷你条"，而是进音量调节模式（勾了唤醒 AI 时改发 ai） */
     focus_set_activate(clock_activate);
 
     /* 每次进页都把调节态收掉：底部还回迷你条 / 提示行 */
@@ -705,7 +720,8 @@ static void build(lv_obj_t *root)
         lv_obj_add_flag(s_volrow, LV_OBJ_FLAG_HIDDEN);
     }
 
-    /* 整屏可点：没播放时迷你条是隐藏的，屏幕上就没有任何可点对象了 */
+    /* 整屏可点：迷你条藏着的时候，屏幕上总得有个能收手指的地方；
+       点一下 = 发 ai 唤醒（进播放页走迷你条 / 左右滑动）。 */
     lv_obj_add_flag(root, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(root, clock_tapped, LV_EVENT_CLICKED, NULL);
 

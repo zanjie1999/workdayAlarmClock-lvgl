@@ -3,7 +3,7 @@
  *
  * 一个可上下滚动的列表，条目分三类：
  *   亮度条：有可调背光时才有，并且排在第一行（最常调的那一项）
- *   勾选项：显示秒 / 显示电量 / 反转音量方向 / 时间24小时制
+ *   勾选项：显示秒 / 显示电量 / 反转音量方向 / 时间24小时制 / 时钟确认唤醒AI
  *   动作项：获取IP（向 Go 发 ip）/ 检查更新（向 Go 发 update）/
  *           重新绑定按键（删掉绑定表并重走向导）/ 关机 / 重启
  *           —— 前两个发完直接回时钟页，关机和重启则先盖一层提示再执行
@@ -30,7 +30,7 @@
 #include "indev_keys.h"
 #include "bind_wizard.h"
 
-#define N_OPT 10
+#define N_OPT 11
 
 /* 方向键一次调多少（触摸拖是连续的，这个只管按键） */
 #define BR_STEP 5
@@ -42,24 +42,25 @@ enum {
     OPT_BATTERY = 1,
     OPT_VOLREV  = 2,
     OPT_HOUR24  = 3,
-    OPT_IP      = 4,
-    OPT_UPDATE  = 5,
-    OPT_BRIGHT  = 6,
-    OPT_POWEROFF = 7,
-    OPT_REBOOT   = 8,
-    OPT_REBIND   = 9
+    OPT_WAKEAI  = 4,
+    OPT_IP      = 5,
+    OPT_UPDATE  = 6,
+    OPT_BRIGHT  = 7,
+    OPT_POWEROFF = 8,
+    OPT_REBOOT   = 9,
+    OPT_REBIND   = 10
 };
 
-static const char *OPT_TEXT[N_OPT] = {"显示秒",       "显示电量", "反转调节方向",
-                                      "时间24小时制", "获取IP",   "检查更新",
-                                      "亮度",         "关机",     "重启",
-                                      "重新绑定按键"};
+static const char *OPT_TEXT[N_OPT] = {"显示秒",       "显示电量",       "反转调节方向",
+                                      "时间24小时制", "时钟确认唤醒AI", "获取IP",
+                                      "检查更新",     "亮度",           "关机",
+                                      "重启",         "重新绑定按键"};
 
 /* 视觉顺序：跟 id 解耦，加条目 / 挪位置只动这一张表。
    亮度排第一 —— 它是最常调的一项；没有可调背光的板子整行跳过。 */
 static const int OPT_ORDER[] = {
-    OPT_BRIGHT,   OPT_SECONDS, OPT_BATTERY, OPT_VOLREV,   OPT_HOUR24,
-    OPT_IP,       OPT_UPDATE,  OPT_REBIND,  OPT_POWEROFF, OPT_REBOOT,
+    OPT_BRIGHT, OPT_SECONDS, OPT_BATTERY, OPT_VOLREV,  OPT_HOUR24,   OPT_WAKEAI,
+    OPT_IP,     OPT_UPDATE,  OPT_REBIND,  OPT_POWEROFF, OPT_REBOOT,
 };
 
 /* 实际建了哪几行（没有可调背光的板子跳过亮度那行），
@@ -88,6 +89,7 @@ static bool *opt_flag(int i)
         case OPT_BATTERY: return &g_set.show_battery;
         case OPT_VOLREV:  return &g_set.vol_reverse;
         case OPT_HOUR24:  return &g_set.hour24;
+        case OPT_WAKEAI:  return &g_set.wake_ai;
         default:          return NULL; /* 动作项和亮度行没有勾选框 */
     }
 }

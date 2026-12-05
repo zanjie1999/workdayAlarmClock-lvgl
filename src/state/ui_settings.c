@@ -14,11 +14,12 @@ void ui_set_load(const char *path)
 {
     if (path && *path) snprintf(s_path, sizeof(s_path), "%s", path);
 
-    /* 默认值：显示秒勾上；电量 / 反转音量 / 24 小时制都不勾 */
+    /* 默认值：显示秒勾上；电量 / 反转音量 / 24 小时制 / 唤醒 AI 都不勾 */
     g_set.show_seconds = true;
     g_set.show_battery = false;
     g_set.vol_reverse  = false;
     g_set.hour24       = false;
+    g_set.wake_ai      = false;
     g_set.brightness   = 100;
     g_set.vol_cache    = 50;
 
@@ -26,7 +27,7 @@ void ui_set_load(const char *path)
 
     FILE *f = fopen(s_path, "r");
     if (!f) {
-        WAC_LOG("settings: %s not found -> default (sec=1 bat=0 volrev=0 h24=0)", s_path);
+        WAC_LOG("settings: %s not found -> default (sec=1 bat=0 volrev=0 h24=0 wakeai=0)", s_path);
     }
     else {
         char line[128];
@@ -38,8 +39,9 @@ void ui_set_load(const char *path)
             else if (!strcmp(key, "show_battery")) g_set.show_battery = (val != 0);
             else if (!strcmp(key, "vol_reverse"))  g_set.vol_reverse = (val != 0);
             else if (!strcmp(key, "hour24"))       g_set.hour24 = (val != 0);
+            else if (!strcmp(key, "wake_ai"))      g_set.wake_ai = (val != 0);
             else if (!strcmp(key, "brightness")) {
-                if (val < 10) val = 10;
+                if (val < 1) val = 1;
                 if (val > 100) val = 100;
                 g_set.brightness = val;
             }
@@ -59,9 +61,9 @@ void ui_set_load(const char *path)
         g_state.volume_known = true;
     }
 
-    WAC_LOG("settings: sec=%d bat=%d volrev=%d h24=%d bright=%d vol=%d (%s)",
+    WAC_LOG("settings: sec=%d bat=%d volrev=%d h24=%d wakeai=%d bright=%d vol=%d (%s)",
             (int)g_set.show_seconds, (int)g_set.show_battery, (int)g_set.vol_reverse,
-            (int)g_set.hour24, g_set.brightness, g_set.vol_cache, s_path);
+            (int)g_set.hour24, (int)g_set.wake_ai, g_set.brightness, g_set.vol_cache, s_path);
 }
 
 void ui_set_note_volume(int v)
@@ -97,12 +99,12 @@ void ui_set_save(void)
         return;
     }
     fprintf(f,
-            "show_seconds=%d\nshow_battery=%d\nvol_reverse=%d\nhour24=%d\nbrightness=%d\n"
-            "volume=%d\n",
+            "show_seconds=%d\nshow_battery=%d\nvol_reverse=%d\nhour24=%d\nwake_ai=%d\n"
+            "brightness=%d\nvolume=%d\n",
             (int)g_set.show_seconds, (int)g_set.show_battery, (int)g_set.vol_reverse,
-            (int)g_set.hour24, g_set.brightness, g_set.vol_cache);
+            (int)g_set.hour24, (int)g_set.wake_ai, g_set.brightness, g_set.vol_cache);
     fclose(f);
-    WAC_LOG("settings: saved sec=%d bat=%d volrev=%d h24=%d bright=%d vol=%d",
+    WAC_LOG("settings: saved sec=%d bat=%d volrev=%d h24=%d wakeai=%d bright=%d vol=%d",
             (int)g_set.show_seconds, (int)g_set.show_battery, (int)g_set.vol_reverse,
-            (int)g_set.hour24, g_set.brightness, g_set.vol_cache);
+            (int)g_set.hour24, (int)g_set.wake_ai, g_set.brightness, g_set.vol_cache);
 }
