@@ -69,7 +69,7 @@ cmake --build build-arm
 下载下来解压直接就是 `wac`，不用装任何运行库。Release 包链接时带 `-s`，
 调试段和符号表都丢掉了（mips 那份 8.6MB → 1.8MB）——设备的 /usr/data 只有 17MB。
 
-## 部署到设备
+## 部署到设备 RNS小度音箱
 
 两块板的**应用目录不一样**，脚本内容一样（`start.sh` 自己按所在位置推目录）：
 
@@ -81,18 +81,17 @@ cmake --build build-arm
 解压对应 artifact，得到 `wac`，然后（设备已连 adb）：
 
 ```sh
-# 1. 推可执行文件（rns 换/usr/data 前缀）
+# 1. 推可执行文件（rns 换/usr/data）
 adb push wac /usr/data/workdayAlarmClock/lvgl/wac
 adb shell "chmod 755 /usr/data/workdayAlarmClock/lvgl/wac"
 
-# 2. 第一次部署还要推启动脚本
-adb push scripts/start-device.sh /usr/data/workdayAlarmClock/start.sh
+# 2 将下载好的工作咩闹钟主程序推到lvgl的上级目录
+adb push workdayAlarmClock-linux-mipsle-rns /usr/data/workdayAlarmClock/
+
+# 3. 第一次部署还要推启动脚本
+adb push scripts/start-rns.sh /usr/data/workdayAlarmClock/start.sh
 adb push scripts/S99workdayAlarmClock /etc/init.d/S99workdayAlarmClock
 adb shell "chmod 755 /usr/data/workdayAlarmClock/start.sh /etc/init.d/S99workdayAlarmClock"
-
-# 3. 字体：aku 推 assets/fonts/ 下两个 TTF；rns 不推，走系统 /usr/share/fonts/ 里的楷体
-adb push assets/fonts/wac_cjk.ttf    /root/workdayAlarmClock/lvgl/assets/fonts/
-adb push assets/fonts/zyymeclock.ttf /root/workdayAlarmClock/lvgl/assets/fonts/
 
 # 4. 启动（脚本会先停掉老的 playKey.sh / timeDisplay.sh 和 Go）
 adb shell sh /usr/data/workdayAlarmClock/start.sh
@@ -108,6 +107,19 @@ rns 上没推雅黑，会自动落到 `/usr/share/fonts/Reeji-CloudKaiTi-GB.ttf`
 日志里能看到 `font: cjk = ...` 选的到底是哪个。
 
 LVGL壳需要手动更新，工作咩闹钟本身会自动更新
+
+## AKU音箱
+和rns大同小异，只是路径换成`/root/workdayAlarmClock/lvgl` `scripts/start-aku.sh`，推到 `/root/workdayAlarmClock/start.sh`  
+开机启动的S99不需要，直接在 `/etc/rc.local` 的 `exit 0` 前加一行：  
+```
+/root/workdayAlarmClock/start.sh
+```
+另外还多一步
+```
+# 字体：aku 推 assets/fonts/ 下两个 TTF；rns 不推，走系统 /usr/share/fonts/ 里的楷体
+adb push assets/fonts/wac_cjk.ttf    /root/workdayAlarmClock/lvgl/assets/fonts/
+adb push assets/fonts/zyymeclock.ttf /root/workdayAlarmClock/lvgl/assets/fonts/
+```
 
 ## 作业帮辅导机（1280×480 DRM）
 
