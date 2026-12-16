@@ -32,6 +32,8 @@ jobs:
         with:
           # lvgl / freetype 是 submodule：不递归拉取的话 third_party 是空目录，
           # CMake 的 add_subdirectory 会直接失败。
+          # release 事件下 checkout 默认检出 tag 指向的提交，这里固定拉默认分支最新 HEAD
+          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || '' }}
           submodules: recursive
 
       - name: Setup Zig
@@ -81,6 +83,8 @@ jobs:
         with:
           # lvgl / freetype 是 submodule：不递归拉取的话 third_party 是空目录，
           # CMake 的 add_subdirectory 会直接失败。
+          # release 事件下 checkout 默认检出 tag 指向的提交，这里固定拉默认分支最新 HEAD
+          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || '' }}
           submodules: recursive
 
       - name: Setup Zig
@@ -136,6 +140,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # release 事件下 checkout 默认检出 tag 指向的提交，这里固定拉默认分支最新 HEAD
+          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || '' }}
           submodules: recursive
 
       - name: Setup Zig
