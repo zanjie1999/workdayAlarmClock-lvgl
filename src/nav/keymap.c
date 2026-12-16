@@ -71,7 +71,7 @@ static void nav_dir(int dir)
         focus_edit_step(dir);
         return;
     }
-    if (!focus_step(dir)) nav_page_dir(dir);
+    if (!focus_step(dir) && !page_ring_locked()) nav_page_dir(dir);
 }
 
 /* 返回上一层：在调节态里先退出调节（BACK 键在音量条上应该只是"退出来"）。
@@ -81,6 +81,8 @@ static void nav_dir(int dir)
 static void nav_back_or_exit_edit(void)
 {
     if (focus_exit_edit()) return;
+    /* 页面可以先吃掉返回（大屏列表浏览态：退回左侧控件，不离开播放页） */
+    if (page_back()) return;
     if (page_current() == WAC_PAGE_CLOCK) {
         if (nav_mode() == 5) {
             WAC_LOG("back on clock page (5 keys) -> stop");

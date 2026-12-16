@@ -45,6 +45,10 @@ workdayAlarmClock lvgl [播放器名]
 | **`WEATHERAL <文本>`** | **天气预警** | 时钟页底部一直显示，直到收到一个**不带内容的** `WEATHERAL` |
 | **`FBSTART` / `FBEND`** | **屏幕接管开始 / 结束** | `/fb` 投屏长连接期间；外壳据此暂停 / 恢复整屏输出 |
 | `WAKELOCK` / `HASUPDATE` / `SCREENON` / `SCREENOFF` / `RESTART` | 杂项 | |
+| **`QLIST <rev> <first> <total>`** | **一页待播放列表的头** | 回复 `qlist`；`first` 是当前播放下标（高亮行），`total` 是绝对结尾下标（不含） |
+| **`QITEM <index> <名字>`** | **列表一行** | 0~15 条，`index` 是当前 `rev` 内的绝对下标；名字直到行尾、可含空格、可为空（行尾留一个空格） |
+| **`QEND <rev>`** | **一页结束** | 收到后客户端才解除 loading、允许下一次 `qlist` |
+| **`QJUMP OK\|FAIL <rev> <first> <total>`** | **跳转回执** | `OK` 跳到该行 / 点的是当前行；`FAIL` 版本或下标失效；无论哪种都以头里的状态为准 |
 
 要求：
 
@@ -118,6 +122,8 @@ Go 的 `POST/PUT /fb` 是 **MJPEG 长连接透传**（`display/fb_linux.go` 的 
 | `next` / `prev` | 下一首 / 上一首 |
 | `vol <0-100>` | 设置音量（绝对值） |
 | `1key` | 一键听歌（默认歌单） |
+| `qlist <rev> <start>` | 拉一页待播放列表（固定最多 15 条）；`rev` 未知传 `0`，`start` 传 `0` 或小于 `first` 的值都从当前 `first` 开始；`rev` 与 Go 不一致时忽略 `start` 回最新第一页 |
+| `qjump <rev> <index>` | 跳到绝对下标 `index` 的那一行（只用于待播放行；当前行也直接回 OK） |
 | `play <url>` / `playlist <id>` / `playmusic <id>` | 指定播放 |
 | `pause0` / `pause1` | 只改暂停状态、不发事件（历史指令，留给 App） |
 
@@ -127,7 +133,20 @@ Go 的 `POST/PUT /fb` 是 **MJPEG 长连接透传**（`display/fb_linux.go` 的 
 - 外壳必须做乐观更新，不能等回执才改 UI；
 - **不要连发**：音量滑块只在松手时发一条 `vol`。
 
-## 4. 进度是怎么来的（Go 侧）
+## 4. 待播放列表（qlist / qjump）
+
+纯拉取模式，Go 不主动推送队列事件；LVGL 只在列表可见时发 `qlist`，客户端保持**单飞**（发出到 `QEND` 之间不再发下一条，期间的新刷新合并成一次）。
+
+- 下标都是当前 `rev` 内的**绝对下标**，只增不减：`next`/`prev` 不改已有行的下标，只移动 `first`；换歌单 / 搜索 / 清空 / 重排时 `rev` +1、下标从 0 重来。
+- 有效范围 `[first, total)`；`first` 是当前播放项（列表首行、高亮），没有当前项时是第一首待播。
+- 客户端按 `index` 保存有限窗口（固定数组，最多 2 页）：`QLIST` 头里的 `rev/first/total` 是权威状态；`rev` 变了清空重填，`first` 前移删掉 `index < first` 的行；`QITEM` 按 `index` 覆盖；`hasMore = 最后一行 index + 1 < total`，下一页 `start = 最后一行 index + 1`。
+- `start >= total` 时只回 `QLIST` 头和 `QEND`（没有 `QITEM`）。
+- 懒加载：列表可见且拉第一页；滚到底部 / 剩余不足 / “当前播放 + 剩余已加载”不足 10 条且有后文时补一页。窗口超过 2 页时按方向裁掉另一头，滚回去再按 `qlist <rev> <start>` 补。
+- 切歌 / 上一首 / 停止时 LVGL 收到 `ECHO/PLAY/SONGID/STOP` 后防抖重新 `qlist`（不依赖推送，最多等 Go 的查名批量请求约 3 秒）。
+- `qjump` 回复无论 `OK`/`FAIL` 都以 `rev/first/total` 校正本地状态并重拉；`qlist` 在途时收到 `qjump` 回执，会丢弃旧 `qlist` 回复直到 `QEND` 再重拉，避免旧状态覆盖新状态。
+- Go 子进程退出 / 重启时外壳清空队列状态和 loading，新进程起来后再按可见性重拉。
+
+## 5. 进度是怎么来的（Go 侧）
 
 1. 优先用「已写入声卡的 PCM 字节数」：`aplay` 管道写 / 直写 ALSA 两处都计数，
    换算 `位置 = 字节数 / 4 / 采样率`。暂停时写入停止，所以位置天然不涨。
@@ -135,12 +154,15 @@ Go 的 `POST/PUT /fb` 是 **MJPEG 长连接透传**（`display/fb_linux.go` 的 
 3. 总时长由 `player/mp3dur.go` 解析 mp3 头：Xing/Info 帧数 → VBRI → CBR 估算；
    网络流同理（`bufio.Peek` 前 64KB，不额外发请求）。
 
-## 5. 外壳侧对应实现
+## 6. 外壳侧对应实现
 
 | 环节 | 文件 |
 |---|---|
 | 拉起子进程 / 行解析 / 重启 | `src/proto/go_proc.c` |
 | 事件解析 | `src/proto/event_parse.c` |
 | 位置插值（POS 之间） | `src/state/app_state.c` `wac_state_tick()` |
-| 播放页显示 | `src/ui/page_player.c` |
+| 待播放列表状态机（qlist/qjump 单飞、窗口） | `src/state/playlist.c` |
+| 列表视图（固定行池 / 懒加载滚动） | `src/ui/ui_playlist_view.c` |
+| 播放页（小屏入口 / 中屏内联 / 大屏右侧） | `src/ui/page_player.c` |
+| 独立全屏列表页 | `src/ui/page_playlist.c` |
 | 模拟后端（无 Go 时） | `src/proto/mock_go.c` |

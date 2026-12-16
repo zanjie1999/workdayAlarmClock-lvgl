@@ -14,6 +14,7 @@
 #include "wac.h"
 #include "event_parse.h"
 #include "ui_pause.h"
+#include "playlist.h"
 
 #ifndef WAC_SIM
 
@@ -175,6 +176,7 @@ static void check_child(void)
     s_pid            = -1;
     g_state.go_alive = false;
     g_state.go_pid   = 0;
+    playlist_on_go_reset();
     s_restart_at     = wac_millis() + GO_RESTART_DELAY;
 
     /* 兜底：Go 要是被 kill -9 或者投屏中途崩了，FBEND 就发不出来了，

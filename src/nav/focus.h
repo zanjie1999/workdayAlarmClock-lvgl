@@ -11,8 +11,8 @@
 
 #include "wac.h"
 
-/* 单页最多几项可聚焦。设置页现在 7 项（6 项 + 有背光时的亮度），留点余量 */
-#define FOCUS_MAX_ITEMS 12
+/* 单页最多几项可聚焦。播放页的大屏列表行池最多 PL_MAX(30) 行，加左侧控件 */
+#define FOCUS_MAX_ITEMS 40
 
 typedef struct {
     lv_obj_t *items[FOCUS_MAX_ITEMS];

@@ -24,6 +24,7 @@
 #include "cmd.h"
 #include "event_parse.h"
 #include "ui_pause.h"
+#include "playlist.h"
 
 #include <stdlib.h>
 
@@ -83,7 +84,9 @@ static void selftest(lv_indev_t *touch)
     st_press("VOL DOWN", ROLE_NEXT, KEY_SHORT);     /* vol -5 */
     st_press("VOL LEAVE", ROLE_CONFIRM, KEY_SHORT); /* edit=0，焦点仍在音量条 */
 
-    /* 焦点在末项再往下 → 翻到设置页 */
+    /* 焦点在末项再往下 → 翻到设置页。
+       播放页第 6 项是小屏标题（/ 中屏内联列表 / 大屏右侧列表），多走一步才到页尾。 */
+    st_press("NEXT x5", ROLE_NEXT, KEY_SHORT);      /* focus=5 列表入口 */
     st_press("TO SETTINGS", ROLE_NEXT, KEY_SHORT);  /* page=2 focus=0 */
     st_press("SET 1", ROLE_CONFIRM, KEY_SHORT);     /* 取消"显示秒" */
     st_press("SET NEXT", ROLE_NEXT, KEY_SHORT);     /* focus=1 */
@@ -279,6 +282,7 @@ int main(void)
 
     screen_init();
     wac_state_init();
+    playlist_init();
     {
         /* 真机上 Go 必须待在它自己的目录（要读 json / mp3），而我们的配置想跟
            程序放一起，所以路径允许用环境变量指定；不设就是当前目录的老行为。 */
