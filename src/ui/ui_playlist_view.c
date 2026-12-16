@@ -157,7 +157,19 @@ void pl_view_sync(pl_view_t *v)
         lv_obj_scroll_to_y(v->box, 0, LV_ANIM_OFF);
     }
     else if (v->last_valid && lo != old_lo) {
-        int32_t target = cur_scroll + (int32_t)(old_lo - lo) * v->stride;
+        int32_t target;
+        if (lo < old_lo) {
+            /* 头部补入了更早的行：本来就在顶部就直接显示新顶部，不要又把它顶下去 */
+            if (cur_scroll <= v->stride * 2) {
+                target = 0;
+            }
+            else {
+                target = cur_scroll + (int32_t)(old_lo - lo) * v->stride;
+            }
+        }
+        else {
+            target = cur_scroll - (int32_t)(lo - old_lo) * v->stride;
+        }
         if (target < 0) target = 0;
         lv_obj_scroll_to_y(v->box, target, LV_ANIM_OFF);
     }

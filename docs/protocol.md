@@ -139,11 +139,11 @@ Go 的 `POST/PUT /fb` 是 **MJPEG 长连接透传**（`display/fb_linux.go` 的 
 
 - 下标都是当前 `rev` 内的**绝对下标**，只增不减：`next`/`prev` 不改已有行的下标，只移动 `first`；换歌单 / 搜索 / 清空 / 重排时 `rev` +1、下标从 0 重来。
 - 有效范围 `[first, total)`；`first` 是当前播放项（列表首行、高亮），没有当前项时是第一首待播。
-- 客户端按 `index` 保存有限窗口（固定数组，最多 2 页）：`QLIST` 头里的 `rev/first/total` 是权威状态；`rev` 变了清空重填，`first` 前移删掉 `index < first` 的行；`QITEM` 按 `index` 覆盖；`hasMore = 最后一行 index + 1 < total`，下一页 `start = 最后一行 index + 1`。
+- 客户端按 `index` 保存有限窗口（固定数组，最多 2 页，与 Android `PlayQueueStore` 同语义）：`QLIST` 头里的 `rev/first/total` 是权威状态；**只有 `rev` 变了才清空**，否则只剪掉 `index < first` 的行、保留其余已加载行；`QITEM` 按下标 upsert（同一下标覆盖，不整表覆盖）；`hasMore = 最后一行 index + 1 < total`，下一页 `start = 最后一行 index + 1`。
 - `start >= total` 时只回 `QLIST` 头和 `QEND`（没有 `QITEM`）。
-- 懒加载：列表可见且拉第一页；滚到底部 / 剩余不足 / “当前播放 + 剩余已加载”不足 10 条且有后文时补一页。窗口超过 2 页时按方向裁掉另一头，滚回去再按 `qlist <rev> <start>` 补。
-- 切歌 / 上一首 / 停止时 LVGL 收到 `ECHO/PLAY/SONGID/STOP` 后防抖重新 `qlist`（不依赖推送，最多等 Go 的查名批量请求约 3 秒）。
-- `qjump` 回复无论 `OK`/`FAIL` 都以 `rev/first/total` 校正本地状态并重拉；`qlist` 在途时收到 `qjump` 回执，会丢弃旧 `qlist` 回复直到 `QEND` 再重拉，避免旧状态覆盖新状态。
+- 懒加载：列表可见且拉第一页；滚到底部 / 剩余不足 / 已加载行数不足 10 条且有后文时补一页。窗口超过 2 页时按方向裁掉另一头（刷新时优先保持旧窗口不被顶掉），滚回去再按 `qlist <rev> <start>` 补。
+- 切歌 / 上一首 / 停止时 LVGL 收到 `ECHO/PLAY/SONGID/STOP` 后防抖重新 `qlist`（不依赖推送，最多等 Go 的查名批量请求约 3 秒）；重拉期间保留旧行，只 upsert/剪枝，不做整表替换。
+- `qjump` 回复无论 `OK`/`FAIL` 都按 `rev/first/total` 校正本地状态并剪掉 `< first`（`rev` 不变时不用重拉，已加载的绝对下标行继续有效）；`qlist` 在途时收到 `qjump` 回执，会丢弃旧 `qlist` 回复直到 `QEND`，之后按需补页，避免旧状态覆盖新状态。
 - Go 子进程退出 / 重启时外壳清空队列状态和 loading，新进程起来后再按可见性重拉。
 
 ## 5. 进度是怎么来的（Go 侧）
