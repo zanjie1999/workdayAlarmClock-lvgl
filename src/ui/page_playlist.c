@@ -11,9 +11,10 @@
 #include "focus.h"
 #include "swipe.h"
 
-static pl_view_t   s_view;
+static pl_view_t    s_view;
 static focus_list_t s_focus;
-static lv_obj_t   *s_back;
+static lv_obj_t    *s_back;
+static int          s_seen_gen;
 
 static void back_clicked(lv_event_t *e)
 {
@@ -35,48 +36,64 @@ static void page_activate(lv_obj_t *obj)
     if (n <= 0) return;
     int slot = focus_index();
     if (slot < 0 || slot >= n) return;
-    playlist_jump(playlist_lo() + slot);
+    playlist_jump(playlist_index_at(slot));
     nav_back();
 }
 
 static void sync_view(void)
 {
-    int old_lo  = s_view.last_valid ? s_view.last_lo : 0;
-    int old_n   = s_view.last_valid ? (s_view.last_hi - s_view.last_lo) : 0;
-    int old_idx = focus_index();
-    int old_abs = old_lo + old_idx;
-
-    pl_view_sync(&s_view);
-
     if (page_current() != WAC_PAGE_PLAYLIST) return;
 
-    int n  = playlist_count();
-    int lo = playlist_lo();
-    if (n <= 0) return;
+    int old_idx = focus_index();
+    int old_abs = -1;
+    if (old_idx >= 0 && s_view.rows_n > 0 && old_idx < s_view.rows_n) {
+        old_abs = s_view.row_idx[old_idx];
+    }
 
-    int slot;
-    if (old_n <= 0) {
-        slot = 0;
+    int prev_gen = s_seen_gen;
+    pl_view_sync(&s_view);
+
+    if (s_view.struct_gen == prev_gen) return;
+
+    bool appended = (s_view.append_from >= 0 && s_view.append_from == s_focus.n);
+    int  keep_cur = s_focus.cur;
+
+    focus_list_set(&s_focus, s_view.rows, s_view.rows_n);
+    s_seen_gen = s_view.struct_gen;
+
+    if (s_view.rows_n <= 0) return;
+
+    if (appended) {
+        /* 尾部追加：焦点对象没变，不要 scroll_to_view */
+        return;
     }
-    else {
-        slot = old_abs - lo;
+
+    int slot = -1;
+    for (int i = 0; i < s_view.rows_n; i++) {
+        if (s_view.row_idx[i] == old_abs) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot < 0) {
+        slot = keep_cur;
+        if (slot >= s_view.rows_n) slot = s_view.rows_n - 1;
         if (slot < 0) slot = 0;
-        if (slot >= n) slot = n - 1;
     }
-    if (slot != focus_index() || old_n <= 0) focus_set_index(slot);
+    focus_set_index(slot);
 }
 
 static void timer_cb(lv_timer_t *t)
 {
     LV_UNUSED(t);
+    if (page_current() != WAC_PAGE_PLAYLIST) return;
+
     playlist_tick();
     sync_view();
 
     int n = playlist_count();
-    if (n > 0 && page_current() == WAC_PAGE_PLAYLIST) {
-        int idx = focus_index();
-        if (idx >= n - 3) playlist_request_append();
-        if (idx <= 2 && playlist_lo() > playlist_first()) playlist_request_prepend();
+    if (n > 0 && focus_index() >= n - 1 && playlist_has_more()) {
+        playlist_request_append();
     }
 }
 
@@ -100,8 +117,8 @@ static bool lock_cb(void)
 
 static void build(lv_obj_t *root)
 {
-    const int32_t W  = WAC_SCR_W;
-    const int32_t H  = WAC_SCR_H;
+    const int32_t W   = WAC_SCR_W;
+    const int32_t H   = WAC_SCR_H;
     const int32_t pad = g_tk.pad;
 
     const int32_t hb = tk_pick(22, 30, 36, 40);
@@ -132,20 +149,20 @@ static void build(lv_obj_t *root)
 
     pl_view_cfg_t cfg;
     memset(&cfg, 0, sizeof(cfg));
-    cfg.x             = pad;
-    cfg.y             = top;
-    cfg.w             = W - pad * 2;
-    cfg.h             = lh;
-    cfg.row_h         = row_h;
-    cfg.gap           = gap;
-    cfg.font_px       = tk_pick(13, 16, 20, 24);
-    cfg.pad_lr        = pad + 2;
+    cfg.x               = pad;
+    cfg.y               = top;
+    cfg.w               = W - pad * 2;
+    cfg.h               = lh;
+    cfg.row_h           = row_h;
+    cfg.gap             = gap;
+    cfg.font_px         = tk_pick(13, 16, 20, 24);
+    cfg.pad_lr          = pad + 2;
     cfg.box_focus_style = false;
-    cfg.on_click      = on_view_click;
+    cfg.on_click        = on_view_click;
     pl_view_init(&s_view, root, &cfg);
 
+    s_seen_gen = 0;
     focus_list_init(&s_focus);
-    for (int i = 0; i < PL_MAX; i++) focus_list_add(&s_focus, s_view.rows[i]);
 
     page_set_hide(WAC_PAGE_PLAYLIST, on_hide);
     page_set_lock(WAC_PAGE_PLAYLIST, lock_cb);

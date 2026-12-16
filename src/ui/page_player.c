@@ -50,6 +50,7 @@ static focus_list_t     s_focus;
 
 static pl_view_t   s_view;
 static focus_list_t s_list_focus;
+static int         s_list_gen;
 static bool        s_has_view;
 static bool        s_is_medium;
 static bool        s_is_large;
@@ -111,7 +112,7 @@ static void list_activate(lv_obj_t *obj)
     if (n <= 0) return;
     int slot = focus_index();
     if (slot < 0 || slot >= n) return;
-    playlist_jump(playlist_lo() + slot);
+    playlist_jump(playlist_index_at(slot));
 }
 
 static void activate_cb(lv_obj_t *obj)
@@ -132,6 +133,8 @@ static void activate_cb(lv_obj_t *obj)
             open_playlist();
         }
         else if (s_is_large && playlist_count() > 0) {
+            sync_view();
+            if (s_list_focus.n <= 0) return;
             s_browse = true;
             focus_use(&s_list_focus);
             focus_set_activate(list_activate);
@@ -193,29 +196,37 @@ static void sync_view(void)
     if (!s_has_view) return;
 
     bool active_rows = s_browse && page_current() == WAC_PAGE_PLAYER;
-    int  old_lo      = s_view.last_valid ? s_view.last_lo : 0;
-    int  old_n       = s_view.last_valid ? (s_view.last_hi - s_view.last_lo) : 0;
-    int  old_idx     = focus_index();
-    int  old_abs     = old_lo + old_idx;
+    int  old_idx     = s_list_focus.cur;
+    int  old_abs     = -1;
+    if (old_idx >= 0 && old_idx < s_view.rows_n) old_abs = s_view.row_idx[old_idx];
 
+    int prev_gen = s_list_gen;
     pl_view_sync(&s_view);
 
-    if (!active_rows) return;
+    if (s_view.struct_gen == prev_gen) return;
 
-    int n  = playlist_count();
-    int lo = playlist_lo();
-    if (n <= 0) return;
+    bool appended = (s_view.append_from >= 0 && s_view.append_from == s_list_focus.n);
+    int  keep_cur = s_list_focus.cur;
 
-    int slot;
-    if (old_n <= 0) {
-        slot = 0;
+    focus_list_set(&s_list_focus, s_view.rows, s_view.rows_n);
+    s_list_gen = s_view.struct_gen;
+
+    if (!active_rows || s_view.rows_n <= 0) return;
+    if (appended) return; /* 尾部追加：焦点对象不变，不 scroll_to_view */
+
+    int slot = -1;
+    for (int i = 0; i < s_view.rows_n; i++) {
+        if (s_view.row_idx[i] == old_abs) {
+            slot = i;
+            break;
+        }
     }
-    else {
-        slot = old_abs - lo;
+    if (slot < 0) {
+        slot = keep_cur;
+        if (slot >= s_view.rows_n) slot = s_view.rows_n - 1;
         if (slot < 0) slot = 0;
-        if (slot >= n) slot = n - 1;
     }
-    if (slot != focus_index() || old_n <= 0) focus_set_index(slot);
+    focus_set_index(slot);
 }
 
 static void fmt_ms(char *buf, size_t cap, uint32_t ms)
@@ -290,19 +301,19 @@ static void page_player_refresh(void)
 static void timer_cb(lv_timer_t *t)
 {
     LV_UNUSED(t);
+    if (page_current() != WAC_PAGE_PLAYER) return;
+
     playlist_tick();
     page_player_refresh();
 
     if (!s_has_view) return;
     sync_view();
 
-    /* 按键列表浏览到末尾/开头附近就预先补一页 */
-    if (s_browse && page_current() == WAC_PAGE_PLAYER) {
+    /* 按键浏览到已加载列表的末尾且还有后文：拉下一页（同样不提前） */
+    if (s_browse) {
         int n = playlist_count();
-        if (n > 0) {
-            int idx = focus_index();
-            if (idx >= n - 3) playlist_request_append();
-            if (idx <= 2 && playlist_lo() > playlist_first()) playlist_request_prepend();
+        if (n > 0 && focus_index() >= n - 1 && playlist_has_more()) {
+            playlist_request_append();
         }
     }
 }
@@ -710,9 +721,8 @@ static void build(lv_obj_t *root)
         cfg.on_click        = on_view_click;
         pl_view_init(&s_view, root, &cfg);
         s_has_view = true;
-
+        s_list_gen = 0;
         focus_list_init(&s_list_focus);
-        for (int i = 0; i < PL_MAX; i++) focus_list_add(&s_list_focus, s_view.rows[i]);
 
         WAC_LOG("player(large): left x=%d w=%d, right x=%d w=%d, top=%d h=%d, btn_y=%d vol_y=%d",
                 (int)g_tk.pad, (int)left_w, (int)cfg.x, (int)right_w, (int)content_top,
