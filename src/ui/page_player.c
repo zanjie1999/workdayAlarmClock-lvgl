@@ -740,16 +740,18 @@ static void build(lv_obj_t *root)
     lv_obj_add_event_cb(s_btn_stop, btn_event_cb, LV_EVENT_CLICKED, (void *)(intptr_t)ACT_STOP);
 
     focus_list_init(&s_focus);
+    /* 焦点顺序跟画面从上到下一致：小屏标题在最上面，就排在第一位，
+       否则从最底下的音量条再往下会直接跳回顶部的标题。 */
+    if (small_screen) {
+        focus_list_add(&s_focus, s_title);
+    }
     focus_list_add(&s_focus, s_btn_prev);
     focus_list_add(&s_focus, s_btn_play);
     focus_list_add(&s_focus, s_btn_next);
     focus_list_add(&s_focus, s_btn_stop);
     /* 第四个按钮之后再往下就落到音量条：确认进调节态，再按确认回外层 */
     focus_list_add(&s_focus, s_vol_box);
-    if (small_screen) {
-        focus_list_add(&s_focus, s_title);
-    }
-    else {
+    if (!small_screen) {
         focus_list_add(&s_focus, s_view.box);
     }
 
