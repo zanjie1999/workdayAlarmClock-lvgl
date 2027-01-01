@@ -81,6 +81,35 @@ void cmd_vol_step(int dir)
 
 void cmd_one_key(void) { wac_cmd("1key"); }
 
+/* 开机延迟把保存的音量推给 Go：
+ * Go 启动后 10 秒会把系统音量设成 volDefault，这里晚 2 秒（共 12 秒）把
+ * wac_ui.conf 里上次保存的音量推过去，让开机音量回到用户上次调的值。
+ * 按 Go 子进程的 pid 计时，Go 崩溃重拉或自动更新重启后会重新计一次。 */
+#define CMD_VOL_RESTORE_DELAY_MS 12000
+
+void cmd_vol_restore_tick(void)
+{
+    static int32_t  s_pid;
+    static bool     s_armed;
+    static uint32_t s_due_at;
+
+    if (!g_state.go_alive || g_state.go_pid == 0) {
+        s_armed = false;
+        return;
+    }
+    if (!s_armed || s_pid != g_state.go_pid) {
+        s_armed = true;
+        s_pid   = g_state.go_pid;
+        s_due_at = wac_millis() + CMD_VOL_RESTORE_DELAY_MS;
+        return;
+    }
+    if ((int32_t)(wac_millis() - s_due_at) < 0) return;
+
+    s_armed = false;
+    wac_cmd("vol %d", g_set.vol_cache);
+    WAC_LOG("vol restore: %d", g_set.vol_cache);
+}
+
 void cmd_ai_wake(void) { wac_cmd("ai"); }
 
 /*

@@ -2,6 +2,7 @@
  * app_state.c -- 全局状态
  */
 #include "wac.h"
+#include "cmd.h"
 #include "ui_settings.h"
 
 wac_state_t g_state;
@@ -38,6 +39,7 @@ static void state_timer_cb(lv_timer_t *t)
     LV_UNUSED(t);
     wac_state_tick();
     ui_set_flush_volume(); /* 音量缓存防抖落盘，见 ui_settings.c */
+    cmd_vol_restore_tick(); /* 开机延迟把保存的音量推给 Go */
 }
 
 void wac_state_init(void)
